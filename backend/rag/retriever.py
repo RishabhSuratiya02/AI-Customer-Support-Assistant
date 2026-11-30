@@ -14,3 +14,4 @@ def retrieve_documents(query: str, k: int = 4):
         k=k
     )
     return results
+
