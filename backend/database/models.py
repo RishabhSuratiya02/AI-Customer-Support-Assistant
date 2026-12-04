@@ -18,7 +18,7 @@ class Customer(Base):
     email = Column(String(150), unique=True, index= True, nullable= False)
     phone = Column(String(20), nullable= False)
 
-    order = relationship("Order", back_populates="customer")
+    orders = relationship("Order", back_populates="customer")
     tickets = relationship("Ticket", back_populates="customer")
 
 
