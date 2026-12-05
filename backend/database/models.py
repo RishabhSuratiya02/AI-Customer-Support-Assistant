@@ -20,6 +20,7 @@ class Customer(Base):
 
     orders = relationship("Order", back_populates="customer")
     tickets = relationship("Ticket", back_populates="customer")
+    escalations = relationship("Escalation", back_populates="customer")
 
 
 class Order(Base):
@@ -58,4 +59,44 @@ class Ticket(Base):
         )   
 
     customer = relationship("Customer", back_populates="tickets")
+
+
+
+class Escalation(Base):
+    __tablename__ = "escalations"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    reason = Column(String(250), nullable=False)
+
+    description = Column(Text, nullable=False)
+
+    status = Column(
+        String(50),
+        default="pending",
+        nullable=False
+    )
+
+    priority = Column(
+        String(20),
+        default="medium",
+        nullable=False
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now()
+    )
+
+    customer_id = Column(
+        Integer,
+        ForeignKey("customers.id"),
+        nullable=False
+    )
+
+    customer = relationship(
+        "Customer",
+        back_populates="escalations"
+    )
+
 

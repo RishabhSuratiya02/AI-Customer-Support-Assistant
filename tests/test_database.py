@@ -1,7 +1,7 @@
 from sqlalchemy import inspect
 
 from backend.database.db import engine, Base
-from backend.database.models import Customer, Order, Ticket
+from backend.database.models import Customer, Order, Ticket, Escalation
 
 def test_database_connection():
     try:
@@ -27,6 +27,7 @@ def create_tables():
     assert "customers" in tables
     assert "orders" in tables
     assert "tickets" in tables
+    assert "escalations" in tables
     print("\nAll tables created successfully!")
 
 
