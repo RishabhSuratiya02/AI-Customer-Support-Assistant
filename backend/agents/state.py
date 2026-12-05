@@ -1,7 +1,7 @@
 from typing import TypedDict, NotRequired
 
 
-class SupportSouce(TypedDict):
+class SupportSource(TypedDict):
     filename :str | None
     page: int | None
 
@@ -12,7 +12,22 @@ class SupportState(TypedDict):
 
     intent : NotRequired[str]
 
+    order_number: NotRequired[str]
+    order_result: NotRequired[dict[str, object]]
+
+    ticket_id: NotRequired[int]
+    ticket_subject: NotRequired[str]
+    ticket_description: NotRequired[str]
+    ticket_priority: NotRequired[str]
+    ticket_result: NotRequired[dict[str, object]]
+
+    escalation_reason: NotRequired[str]
+    escalation_description: NotRequired[str]
+    escalation_priority: NotRequired[str]
+    escalation_id: NotRequired[int]
+    escalation_result: NotRequired[dict[str, object]]
+
     context : NotRequired[str]
-    sources: NotRequired[str]
+    sources: NotRequired[list[SupportSource]]
 
     answer: NotRequired[str] 
