@@ -10,6 +10,8 @@ class SupportState(TypedDict):
     question : str 
     session_id: NotRequired[str]
 
+    customer_email: NotRequired[str]
+
     intent : NotRequired[str]
 
     order_number: NotRequired[str]
@@ -20,6 +22,7 @@ class SupportState(TypedDict):
     ticket_description: NotRequired[str]
     ticket_priority: NotRequired[str]
     ticket_result: NotRequired[dict[str, object]]
+    ticket_confirmed: NotRequired[bool]
 
     escalation_reason: NotRequired[str]
     escalation_description: NotRequired[str]

@@ -1,19 +1,230 @@
-from langgraph.graph import StateGraph,START, END
+
+import re
+
+from langgraph.graph import StateGraph, START, END
+
 from backend.agents.state import SupportState
 from backend.agents.support_agent import generate_response
+from backend.agents.intent_classifier import classify_intent
+
+from backend.tools.order_tools import get_order_details
+
+from backend.tools.ticket_tools import create_ticket
+
+
+def intent_node(state: SupportState):
+
+    intent = classify_intent(state["question"])
+
+    return {
+        "intent": intent
+    }
+
 
 def policy_node(state: SupportState):
+
     result = generate_response(state["question"])
 
     return {
-        "answer" : result["answer"],
-        "sources" : result["sources"]
+        "answer": result["answer"],
+        "sources": result["sources"]
     }
 
+
+def order_node(state: SupportState):
+
+    question = state["question"]
+
+    order_number = state.get("order_number")
+
+    if not order_number:
+        match = re.search(r"\bTS\d+\b", question, re.IGNORECASE)
+
+        if match:
+            order_number = match.group(0).upper()
+
+    customer_email = state.get("customer_email")
+
+    if not customer_email:
+        email_match = re.search(
+            r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b",
+            question
+        )
+
+        if email_match:
+            customer_email = email_match.group(0)
+
+    if not order_number:
+        return {
+            "answer": "Please provide your order number to check your order status."
+        }
+
+    if not customer_email:
+        return {
+            "order_number": order_number,
+            "answer": "Please provide your registered email address for order verification."
+        }
+
+    result = get_order_details(
+        order_number=order_number,
+        customer_email=customer_email
+    )
+
+    if not result["success"]:
+        return {
+            "order_number": order_number,
+            "answer": result["message"]
+        }
+
+    order = result["order"]
+
+    answer = (
+        f"Hello {order['customer_name']}!\n\n"
+        f"Here are your order details:\n"
+        f"Order Number: {order['order_number']}\n"
+        f"Product: {order['product_name']}\n"
+        f"Order Status: {order['order_status']}\n"
+        f"Total Amount: ₹{order['total_amount']}"
+    )
+
+    return {
+        "order_number": order_number,
+        "customer_email": customer_email,
+        "order_result": result,
+        "answer": answer
+    }
+
+
+
+def ticket_create_node(state: SupportState):
+
+    customer_email = state.get("customer_email")
+    subject = state.get("ticket_subject")
+    description = state.get("ticket_description")
+    priority = state.get("ticket_priority", "medium")
+    ticket_confirmed = state.get("ticket_confirmed", False)
+
+    if not customer_email:
+        return {
+            "answer": (
+                "I can help you create a support ticket. "
+                "Please provide your registered email address."
+            )
+        }
+
+    if not description:
+        return {
+            "answer": (
+                "Please describe the problem you are facing "
+                "so I can prepare your support ticket."
+            )
+        }
+
+    if not subject:
+        subject = "Customer Support Request"
+
+    if not ticket_confirmed:
+        return {
+            "ticket_subject": subject,
+            "answer": (
+                "Here are your ticket details:\n\n"
+                f"Subject: {subject}\n"
+                f"Description: {description}\n"
+                f"Priority: {priority}\n\n"
+                "Would you like me to create this support ticket? "
+                "Please confirm before I proceed."
+            )
+        }
+
+    result = create_ticket(
+        customer_email=customer_email,
+        subject=subject,
+        description=description,
+        priority=priority
+    )
+
+    if not result["success"]:
+        return {
+            "answer": result["message"]
+        }
+
+    ticket = result["ticket"]
+
+    answer = (
+        "Your support ticket has been created successfully!\n\n"
+        f"Ticket ID: {ticket['ticket_id']}\n"
+        f"Subject: {ticket['subject']}\n"
+        f"Status: {ticket['status']}\n"
+        f"Priority: {ticket['priority']}\n\n"
+        "You can use your Ticket ID to check its status."
+    )
+
+    return {
+        "ticket_id": ticket["ticket_id"],
+        "ticket_result": result,
+        "ticket_subject": subject,
+        "answer": answer
+    }
+
+
+
+def ticket_status_node(state: SupportState):
+
+    return {
+        "answer": (
+            "I can help you check your ticket status. "
+            "Please provide your ticket ID and registered email address."
+        )
+    }
+
+
+def escalation_node(state: SupportState):
+
+    return {
+        "answer": (
+            "I can help you connect with human support. "
+            "Please describe your issue so that an escalation request can be prepared."
+        )
+    }
+
+
+def route_by_intent(state: SupportState):
+
+    return state["intent"]
+
+
 builder = StateGraph(SupportState)
+
+
+builder.add_node("intent", intent_node)
 builder.add_node("policy", policy_node)
+builder.add_node("order", order_node)
+builder.add_node("ticket_create", ticket_create_node)
+builder.add_node("ticket_status", ticket_status_node)
+builder.add_node("escalation", escalation_node)
 
-builder.add_edge(START, "policy")
+
+builder.add_edge(START, "intent")
+
+
+builder.add_conditional_edges(
+    "intent",
+    route_by_intent,
+    {
+        "policy": "policy",
+        "order": "order",
+        "ticket_create": "ticket_create",
+        "ticket_status": "ticket_status",
+        "escalation": "escalation"
+    }
+)
+
+
 builder.add_edge("policy", END)
+builder.add_edge("order", END)
+builder.add_edge("ticket_create", END)
+builder.add_edge("ticket_status", END)
+builder.add_edge("escalation", END)
 
-support_graph= builder.compile()
+
+support_graph = builder.compile()
