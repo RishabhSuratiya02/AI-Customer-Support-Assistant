@@ -144,6 +144,52 @@ def test_ticket_creation():
 
     print("\nTicket creation test passed!")
 
+def test_ticket_status_missing_id():
+
+    result = support_graph.invoke({
+        "question": "Check my ticket status"
+    })
+
+    print("\nTicket Status Missing ID Test:")
+    print(result["answer"])
+
+    assert result["intent"] == "ticket_status"
+    assert "ticket id" in result["answer"].lower()
+
+    print("\nTicket status missing ID test passed!")
+
+
+def test_ticket_status_missing_email():
+
+    result = support_graph.invoke({
+        "question": "Check ticket id 2"
+    })
+
+    print("\nTicket Status Missing Email Test:")
+    print(result["answer"])
+
+    assert result["intent"] == "ticket_status"
+    assert "email" in result["answer"].lower()
+
+    print("\nTicket status missing email test passed!")
+
+
+def test_ticket_status_success():
+
+    result = support_graph.invoke({
+        "question": "Check ticket id 2",
+        "customer_email": "rishabh@gmail.com"
+    })
+
+    print("\nTicket Status Success Test:")
+    print(result["answer"])
+
+    assert result["intent"] == "ticket_status"
+    assert result["ticket_result"]["success"] is True
+    assert result["ticket_id"] == 2
+
+    print("\nTicket status success test passed!")
+
 
 if __name__ == "__main__":
 
@@ -154,5 +200,9 @@ if __name__ == "__main__":
     test_ticket_missing_email()
     test_ticket_confirmation()
     test_ticket_creation()
+
+    test_ticket_status_missing_id()
+    test_ticket_status_missing_email()
+    test_ticket_status_success()
 
     print("\nAll graph tests passed!")

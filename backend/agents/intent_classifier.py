@@ -64,7 +64,10 @@ def classify_intent(question: str) -> str:
         "missing item",
         "received damaged",
         "file a complaint",
-        "report an issue"
+        "report an issue",
+        "status of ticket",
+        "what is the status of ticket",
+
     ]
 
 

@@ -10,6 +10,7 @@ from backend.agents.intent_classifier import classify_intent
 from backend.tools.order_tools import get_order_details
 
 from backend.tools.ticket_tools import create_ticket
+from backend.tools.ticket_tools import get_ticket_status
 
 
 def intent_node(state: SupportState):
@@ -170,11 +171,70 @@ def ticket_create_node(state: SupportState):
 
 def ticket_status_node(state: SupportState):
 
-    return {
-        "answer": (
-            "I can help you check your ticket status. "
-            "Please provide your ticket ID and registered email address."
+    question = state["question"]
+
+    ticket_id = state.get("ticket_id")
+
+    if not ticket_id:
+        match = re.search(
+             r"\bticket\s*(?:id|number|no\.?)?\s*[:#-]?\s*(\d+)\b",
+            question,
+            re.IGNORECASE
         )
+
+        if match:
+            ticket_id = int(match.group(1))
+
+    if not ticket_id:
+        return {
+            "answer": "Please provide your support ticket ID so I can check its status."
+        }
+
+    customer_email = state.get("customer_email")
+    
+    if not customer_email:
+        email_match = re.search(
+              r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b",
+            question
+        )
+
+        if email_match:
+            customer_email = email_match.group(0)
+
+    if not customer_email:
+         return {
+            "ticket_id": ticket_id,
+            "answer": "Please provide your registered email address for ticket verification."
+        }
+
+    result = get_ticket_status(
+        ticket_id=ticket_id,
+        customer_email=customer_email
+    )
+    
+    if not result["success"]:
+        return {
+            "ticket_id": ticket_id,
+            "customer_email": customer_email,
+            "answer": result["message"]
+        }
+
+    ticket = result["ticket"]
+
+    answer = (
+        "Here are your support ticket details:\n\n"
+        f"Ticket ID: {ticket['ticket_id']}\n"
+        f"Subject: {ticket['subject']}\n"
+        f"Status: {ticket['status']}\n"
+        f"Priority: {ticket['priority']}\n"
+        f"Created At: {ticket['created_at']}"
+    )
+
+    return {
+        "ticket_id": ticket_id,
+        "customer_email": customer_email,
+        "ticket_result": result,
+        "answer": answer
     }
 
 
