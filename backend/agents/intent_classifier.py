@@ -1,13 +1,25 @@
 
 import re
 
-
 def classify_intent(question: str) -> str:
 
     if not question or not question.strip():
         raise ValueError("Customer question cannot be empty.")
 
     text = question.lower().strip()
+
+    escalation_status_keywords = [
+        "escalation status",
+        "status of my escalation",
+        "check my escalation",
+        "track my escalation",
+        "escalation update",
+        "escalation id",
+        "escalation number"
+    ]
+
+    if any(keyword in text for keyword in escalation_status_keywords):
+        return "escalation_status"
 
     escalation_keywords = [
         "human support",
@@ -44,12 +56,11 @@ def classify_intent(question: str) -> str:
         "delivery status"
     ]
 
-    has_order_number = bool(re.search(r"\bTS\d+\b", text))
+    has_order_number = bool(re.search(r"\bts\d+\b", text))
 
     if any(keyword in text for keyword in order_keywords) or has_order_number:
         return "order"
 
-   
     ticket_keywords = [
         "create ticket",
         "raise a ticket",
@@ -64,12 +75,8 @@ def classify_intent(question: str) -> str:
         "missing item",
         "received damaged",
         "file a complaint",
-        "report an issue",
-        "status of ticket",
-        "what is the status of ticket",
-
+        "report an issue"
     ]
-
 
     if any(keyword in text for keyword in ticket_keywords):
         return "ticket_create"

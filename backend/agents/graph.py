@@ -12,16 +12,37 @@ from backend.tools.order_tools import get_order_details
 from backend.tools.ticket_tools import create_ticket
 from backend.tools.ticket_tools import get_ticket_status
 
-from backend.tools.escalation_tools import create_escalation
+from backend.tools.escalation_tools import create_escalation, get_escalation_status
+
 
 
 def intent_node(state: SupportState):
 
+    if (
+        state.get("ticket_confirmed") is True
+        and state.get("ticket_subject")
+        and state.get("ticket_description")
+    ):
+        return {
+            "intent": "ticket_create"
+        }
+
+    if (
+        state.get("escalation_confirmed") is True
+        and state.get("escalation_reason")
+        and state.get("escalation_description")
+    ):
+        return {
+            "intent": "escalation"
+        }
+
+    # Normal intent classification
     intent = classify_intent(state["question"])
 
     return {
         "intent": intent
     }
+
 
 
 def policy_node(state: SupportState):
@@ -34,37 +55,47 @@ def policy_node(state: SupportState):
     }
 
 
+
 def order_node(state: SupportState):
 
     question = state["question"]
 
-    order_number = state.get("order_number")
+    # Always extract order number from current request first
+    match = re.search(r"\bTS\d+\b", question, re.IGNORECASE)
 
-    if not order_number:
-        match = re.search(r"\bTS\d+\b", question, re.IGNORECASE)
+    order_number = (
+        match.group(0).upper()
+        if match
+        else state.get("order_number")
+    )
 
-        if match:
-            order_number = match.group(0).upper()
+    # Always extract email from current request first
+    email_match = re.search(
+        r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b",
+        question
+    )
 
-    customer_email = state.get("customer_email")
+    customer_email = (
+        email_match.group(0)
+        if email_match
+        else state.get("customer_email")
+    )
 
-    if not customer_email:
-        email_match = re.search(
-            r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b",
-            question
-        )
-
-        if email_match:
-            customer_email = email_match.group(0)
+    # Clear previous order data on every new lookup
+    clear_previous = {
+        "order_result": None,
+        "order": None
+    }
 
     if not order_number:
         return {
+            **clear_previous,
             "answer": "Please provide your order number to check your order status."
         }
 
     if not customer_email:
         return {
-            "order_number": order_number,
+            **clear_previous,
             "answer": "Please provide your registered email address for order verification."
         }
 
@@ -75,7 +106,9 @@ def order_node(state: SupportState):
 
     if not result["success"]:
         return {
+            **clear_previous,
             "order_number": order_number,
+            "customer_email": customer_email,
             "answer": result["message"]
         }
 
@@ -91,12 +124,12 @@ def order_node(state: SupportState):
     )
 
     return {
+        **clear_previous,
         "order_number": order_number,
         "customer_email": customer_email,
         "order_result": result,
         "answer": answer
     }
-
 
 
 def ticket_create_node(state: SupportState):
@@ -332,6 +365,79 @@ def escalation_node(state: SupportState):
         "answer": answer
     }
 
+
+def escalation_status_node(state: SupportState):
+
+    question = state["question"]
+
+    escalation_id = state.get("escalation_id")
+
+    # Extract escalation ID from question
+    if not escalation_id:
+        match = re.search(
+            r"\bescalation\s*(?:id|number|no\.?)?\s*[:#-]?\s*(\d+)\b",
+            question,
+            re.IGNORECASE
+        )
+
+        if match:
+            escalation_id = int(match.group(1))
+
+    if not escalation_id:
+        return {
+            "answer": "Please provide your escalation ID so I can check its status."
+        }
+
+    # Get customer email
+    customer_email = state.get("customer_email")
+
+    if not customer_email:
+        email_match = re.search(
+            r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b",
+            question
+        )
+
+        if email_match:
+            customer_email = email_match.group(0)
+
+    if not customer_email:
+        return {
+            "escalation_id": escalation_id,
+            "answer": "Please provide your registered email address for escalation verification."
+        }
+
+    # Retrieve escalation details
+    result = get_escalation_status(
+        escalation_id=escalation_id,
+        customer_email=customer_email
+    )
+
+    if not result["success"]:
+        return {
+            "escalation_id": escalation_id,
+            "customer_email": customer_email,
+            "answer": result["message"]
+        }
+
+    escalation = result["escalation"]
+
+    answer = (
+        "Here are your escalation details:\n\n"
+        f"Escalation ID: {escalation['escalation_id']}\n"
+        f"Reason: {escalation['reason']}\n"
+        f"Status: {escalation['status']}\n"
+        f"Priority: {escalation['priority']}\n"
+        f"Created At: {escalation['created_at']}"
+    )
+
+    return {
+        "escalation_id": escalation_id,
+        "customer_email": customer_email,
+        "escalation_result": result,
+        "answer": answer
+    }
+
+
 def route_by_intent(state: SupportState):
 
     return state["intent"]
@@ -347,6 +453,7 @@ builder.add_node("ticket_create", ticket_create_node)
 builder.add_node("ticket_status", ticket_status_node)
 
 builder.add_node("escalation", escalation_node)
+builder.add_node("escalation_status", escalation_status_node)
 
 
 builder.add_edge(START, "intent")
@@ -360,7 +467,8 @@ builder.add_conditional_edges(
         "order": "order",
         "ticket_create": "ticket_create",
         "ticket_status": "ticket_status",
-        "escalation": "escalation"
+        "escalation": "escalation",
+        "escalation_status": "escalation_status"
     }
 )
 
@@ -370,6 +478,7 @@ builder.add_edge("order", END)
 builder.add_edge("ticket_create", END)
 builder.add_edge("ticket_status", END)
 builder.add_edge("escalation", END)
+builder.add_edge("escalation_status", END)
 
 
 support_graph = builder.compile()
