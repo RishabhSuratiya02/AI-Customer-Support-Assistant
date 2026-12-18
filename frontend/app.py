@@ -343,12 +343,80 @@ for message in st.session_state.messages:
 # -------------------------------
 # Call backend for the new question
 # -------------------------------
+
 if user_question:
+    # st.session_state.messages.append({
+    #     "role": "user",
+    #     "content": user_question
+    # })
+
+    # st.write("DEBUG - Total Messages:", len(st.session_state.messages))
+
+    # st.write(
+    #     "DEBUG - Message Roles:",
+    #     [msg["role"] for msg in st.session_state.messages]
+    # )
+
+    # st.write("DEBUG - Complete Message History:")
+
+    for msg in st.session_state.messages:
+        st.write(msg["role"], ":", msg["content"])
+
+    ticket_confirmed = False
+    ticket_cancelled = False
+
+    previous_assistant_message = None
+
+    if len(st.session_state.messages) >= 2:
+        previous_assistant_message = st.session_state.messages[-2]
+
+        if (
+            previous_assistant_message["role"] == "assistant"
+            and "Would you like me to create this support ticket?"
+            in previous_assistant_message["content"]
+        ):
+            user_reply = user_question.lower().strip()
+
+            # Detect cancellation
+            ticket_cancelled = bool(
+                re.search(
+                    r"\b(no|nope|cancel|cancel it|don't create|do not create|"
+                    r"don't proceed|stop)\b",
+                    user_reply
+                )
+            )
+
+            # Detect confirmation only if not cancelled
+            if not ticket_cancelled:
+                ticket_confirmed = bool(
+                    re.search(
+                        r"\b(yes|yeah|yep|sure|confirm|confirmed|proceed|"
+                        r"create it|go ahead|please do)\b",
+                        user_reply
+                    )
+                )
+
     payload = {
         "question": user_question,
         "session_id": st.session_state.session_id,
         "customer_email": st.session_state.customer_email or None,
+        "ticket_confirmed": ticket_confirmed,
+        "ticket_cancelled": ticket_cancelled,
     }
+
+    # DEBUG OUTPUT
+    st.write("DEBUG - Ticket Confirmed:", ticket_confirmed)
+    st.write("DEBUG - Ticket Cancelled:", ticket_cancelled)
+
+    st.write(
+        "DEBUG - Previous Assistant Message:",
+        previous_assistant_message["content"]
+        if previous_assistant_message
+        and previous_assistant_message["role"] == "assistant"
+        else "Not found"
+    )
+
+    st.write("DEBUG - API Payload:", payload)
 
     answer = ""
     sources = []
@@ -356,11 +424,18 @@ if user_question:
     with st.chat_message("assistant", avatar=AVATARS["assistant"]):
         with st.spinner("Looking that up..."):
             try:
-                response = requests.post(API_URL, json=payload, timeout=120)
+                response = requests.post(
+                    API_URL,
+                    json=payload,
+                    timeout=120
+                )
                 response.raise_for_status()
                 data = response.json()
 
-                answer = data.get("answer", "Sorry, no response was generated.")
+                answer = data.get(
+                    "answer",
+                    "Sorry, no response was generated."
+                )
                 st.markdown(answer)
 
                 raw_sources = data.get("sources", [])
@@ -369,10 +444,16 @@ if user_question:
 
                 for source in raw_sources:
                     if isinstance(source, dict):
-                        filename = source.get("filename", "Unknown source")
+                        filename = source.get(
+                            "filename",
+                            "Unknown source"
+                        )
                         page = source.get("page")
 
-                        name = f"{filename} (Page {page})" if page else filename
+                        name = (
+                            f"{filename} (Page {page})"
+                            if page else filename
+                        )
                     else:
                         name = str(source)
 
@@ -398,13 +479,17 @@ if user_question:
                 st.error(answer)
 
             except requests.exceptions.RequestException:
-                answer = "Something went wrong while contacting the server."
+                answer = (
+                    "Something went wrong while contacting the server."
+                )
                 st.error(answer)
 
             except Exception:
                 answer = "An unexpected error occurred."
                 st.error(answer)
 
-    st.session_state.messages.append(
-        {"role": "assistant", "content": answer, "sources": sources}
-    )
+    st.session_state.messages.append({
+        "role": "assistant",
+        "content": answer,
+        "sources": sources
+    })

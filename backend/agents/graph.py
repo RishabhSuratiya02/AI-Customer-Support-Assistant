@@ -19,6 +19,14 @@ from backend.tools.escalation_tools import create_escalation, get_escalation_sta
 def intent_node(state: SupportState):
 
     if (
+        state.get("ticket_cancelled") is True
+        and state.get("ticket_pending") is True
+    ):
+        return {
+            "intent": "ticket_create"
+        }
+
+    if (
         state.get("ticket_confirmed") is True
         and state.get("ticket_subject")
         and state.get("ticket_description")
@@ -36,7 +44,14 @@ def intent_node(state: SupportState):
             "intent": "escalation"
         }
 
-    # Normal intent classification
+    if (
+        state.get("ticket_pending") is True
+        and state.get("ticket_confirmed") is not True
+    ):
+        return {
+            "intent": "ticket_create"
+        }
+
     intent = classify_intent(state["question"])
 
     return {
@@ -134,14 +149,58 @@ def order_node(state: SupportState):
 
 def ticket_create_node(state: SupportState):
 
+    question = state["question"]
+
     customer_email = state.get("customer_email")
     subject = state.get("ticket_subject")
     description = state.get("ticket_description")
     priority = state.get("ticket_priority", "medium")
+
     ticket_confirmed = state.get("ticket_confirmed", False)
+    ticket_pending = state.get("ticket_pending", False)
+    ticket_cancelled = state.get("ticket_cancelled", False)
+
+    if ticket_cancelled and ticket_pending:
+        return {
+            "ticket_pending": False,
+            "ticket_confirmed": False,
+            "ticket_cancelled": False,
+            "ticket_subject": None,
+            "ticket_description": None,
+            "ticket_priority": None,
+            "answer": (
+                "Your support ticket creation has been cancelled. "
+                "No ticket has been created."
+            )
+        }
+
+    email_match = re.search(
+        r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b",
+        question
+    )
+
+    if email_match:
+        customer_email = email_match.group(0)
+
+    if ticket_pending and not description:
+        description_text = re.sub(
+            r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b",
+            "",
+            question
+        ).strip(" ,.;:-")
+
+        description_text = re.sub(
+            r"(?i)\b(my registered email is|my email is|email is)\b",
+            "",
+            description_text
+        ).strip(" ,.;:-")
+
+        if description_text:
+            description = description_text
 
     if not customer_email:
         return {
+            "ticket_pending": True,
             "answer": (
                 "I can help you create a support ticket. "
                 "Please provide your registered email address."
@@ -150,6 +209,8 @@ def ticket_create_node(state: SupportState):
 
     if not description:
         return {
+            "customer_email": customer_email,
+            "ticket_pending": True,
             "answer": (
                 "Please describe the problem you are facing "
                 "so I can prepare your support ticket."
@@ -161,7 +222,11 @@ def ticket_create_node(state: SupportState):
 
     if not ticket_confirmed:
         return {
+            "customer_email": customer_email,
             "ticket_subject": subject,
+            "ticket_description": description,
+            "ticket_priority": priority,
+            "ticket_pending": True,
             "answer": (
                 "Here are your ticket details:\n\n"
                 f"Subject: {subject}\n"
@@ -181,6 +246,7 @@ def ticket_create_node(state: SupportState):
 
     if not result["success"]:
         return {
+            "ticket_pending": True,
             "answer": result["message"]
         }
 
@@ -196,12 +262,15 @@ def ticket_create_node(state: SupportState):
     )
 
     return {
+        "ticket_pending": False,
+        "ticket_confirmed": False,
         "ticket_id": ticket["ticket_id"],
         "ticket_result": result,
         "ticket_subject": subject,
+        "ticket_description": description,
+        "customer_email": customer_email,
         "answer": answer
     }
-
 
 
 def ticket_status_node(state: SupportState):

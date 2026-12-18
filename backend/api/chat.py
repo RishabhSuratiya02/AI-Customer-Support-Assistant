@@ -26,6 +26,7 @@ class ChatRequest(BaseModel):
     ticket_description: str | None = None
     ticket_priority: str | None = None
     ticket_confirmed: bool = False
+    ticket_cancelled: bool = False
 
     escalation_reason: str | None = None
     escalation_description: str | None = None
@@ -36,7 +37,7 @@ class ChatResponse(BaseModel):
     session_id: str
     intent: str | None = None
     answer: str
-    sources: list[dict] = []
+    sources: list[dict] = Field(default_factory=list)
     order_result: dict | None = None
     ticket_result: dict | None = None
     escalation_result: dict | None = None
@@ -51,8 +52,12 @@ def chat(request: ChatRequest):
         previous_state = chat_sessions.get(session_id,{})
 
         request_data = request.model_dump(
-             exclude={"session_id", "ticket_confirmed",
-                     "escalation_confirmed"},
+            exclude={
+                "session_id",
+                "ticket_confirmed",
+                "ticket_cancelled",
+                "escalation_confirmed"
+            },
             exclude_none=True
         )
 
@@ -96,6 +101,7 @@ def chat(request: ChatRequest):
                 input_state["customer_email"] = None
 
         input_state["ticket_confirmed"] = request.ticket_confirmed
+        input_state["ticket_cancelled"] = request.ticket_cancelled
         input_state["escalation_confirmed"] = request.escalation_confirmed
 
         result = support_graph.invoke(input_state)

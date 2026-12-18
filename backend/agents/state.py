@@ -23,6 +23,8 @@ class SupportState(TypedDict):
     ticket_priority: NotRequired[str]
     ticket_result: NotRequired[dict[str, object]]
     ticket_confirmed: NotRequired[bool]
+    ticket_pending: NotRequired[bool]
+    ticket_cancelled: NotRequired[bool]
 
     escalation_reason: NotRequired[str]
     escalation_description: NotRequired[str]
