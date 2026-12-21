@@ -32,6 +32,8 @@ class SupportState(TypedDict):
     escalation_id: NotRequired[int]
     escalation_result: NotRequired[dict[str, object]]
     escalation_confirmed: NotRequired[bool]
+    escalation_pending: NotRequired[bool]
+    escalation_cancelled: NotRequired[bool]
 
     context : NotRequired[str]
     sources: NotRequired[list[SupportSource]]

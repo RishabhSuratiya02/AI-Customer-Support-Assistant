@@ -359,11 +359,13 @@ if user_question:
 
     # st.write("DEBUG - Complete Message History:")
 
-    for msg in st.session_state.messages:
-        st.write(msg["role"], ":", msg["content"])
+    # for msg in st.session_state.messages:
+    #     st.write(msg["role"], ":", msg["content"])
 
     ticket_confirmed = False
     ticket_cancelled = False
+
+    escalation_confirmed = False
 
     previous_assistant_message = None
 
@@ -395,28 +397,63 @@ if user_question:
                         user_reply
                     )
                 )
+    # Detect escalation confirmation
+    if (
+        previous_assistant_message
+        and previous_assistant_message["role"] == "assistant"
+        and "Would you like me to submit this escalation"
+        in previous_assistant_message["content"]
+    ):
+        escalation_confirmed = bool(
+            re.search(
+                r"\b(yes|yeah|yep|sure|confirm|confirmed|proceed|"
+                r"submit it|go ahead|please do)\b",
+                user_question.lower()
+            )
+        )
+    ticket_match = re.search(
+            r"\bticket\s*(?:id|number)?\s*(?:is|:|#)?\s*(\d+)\b",
+            user_question,
+            re.IGNORECASE
+            )
+
+    ticket_id = int(ticket_match.group(1)) if ticket_match else None
+
+    escalation_match = re.search(
+        r"\bescalation\s*(?:id|number)?\s*(?:is|:|#)?\s*(\d+)\b",
+        user_question,
+        re.IGNORECASE
+    )
+
+    escalation_id = (
+        int(escalation_match.group(1))
+        if escalation_match else None
+    )
 
     payload = {
         "question": user_question,
         "session_id": st.session_state.session_id,
         "customer_email": st.session_state.customer_email or None,
+        "ticket_id": ticket_id,
         "ticket_confirmed": ticket_confirmed,
         "ticket_cancelled": ticket_cancelled,
+        "escalation_confirmed": escalation_confirmed,
+        "escalation_id": escalation_id,
     }
 
     # DEBUG OUTPUT
-    st.write("DEBUG - Ticket Confirmed:", ticket_confirmed)
-    st.write("DEBUG - Ticket Cancelled:", ticket_cancelled)
+    # st.write("DEBUG - Ticket Confirmed:", ticket_confirmed)
+    # st.write("DEBUG - Ticket Cancelled:", ticket_cancelled)
 
-    st.write(
-        "DEBUG - Previous Assistant Message:",
-        previous_assistant_message["content"]
-        if previous_assistant_message
-        and previous_assistant_message["role"] == "assistant"
-        else "Not found"
-    )
+    # st.write(
+    #     "DEBUG - Previous Assistant Message:",
+    #     previous_assistant_message["content"]
+    #     if previous_assistant_message
+    #     and previous_assistant_message["role"] == "assistant"
+    #     else "Not found"
+    # )
 
-    st.write("DEBUG - API Payload:", payload)
+    # st.write("DEBUG - API Payload:", payload)
 
     answer = ""
     sources = []

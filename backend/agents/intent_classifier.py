@@ -62,20 +62,30 @@ def classify_intent(question: str) -> str:
         return "order"
 
     ticket_keywords = [
-        "create ticket",
-        "raise a ticket",
-        "open a ticket",
-        "damaged product",
-        "product is damaged",
-        "my product is damaged",
-        "broken product",
-        "product is broken",
-        "defective product",
-        "wrong product",
-        "missing item",
-        "received damaged",
-        "file a complaint",
-        "report an issue"
+    "create ticket",
+    "raise a ticket",
+    "open a ticket",
+    "damaged product",
+    "product is damaged",
+    "my product is damaged",
+    "broken product",
+    "product is broken",
+    "defective product",
+    "wrong product",
+    "missing item",
+    "received damaged",
+    "file a complaint",
+    "report an issue",
+
+    # Additional keywords
+    "defective",
+    "damaged",
+    "broken",
+    "not working",
+    "doesn't work",
+    "does not work",
+    "faulty",
+    "malfunctioning"
     ]
 
     if any(keyword in text for keyword in ticket_keywords):

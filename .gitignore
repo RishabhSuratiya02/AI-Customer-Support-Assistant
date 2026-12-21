@@ -27,12 +27,23 @@ dist/
 .ipynb_checkpoints/
 
 # ChromaDB Vector Database
+# ChromaDB
 data/chroma_db/
-chroma_db/
+
+# Customer uploads
+data/uploads/
+
+# Ignore documents by default
+data/documents/*
+
+# Include only approved TechStore policy documents
+!data/documents/cancellation_policy.pdf
+!data/documents/return_refund_policy.pdf
+!data/documents/shipping_delivery_policy.pdf
+!data/documents/warranty_policy.pdf
 
 # Uploaded Documents (customer data)
 data/uploads/
-data/documents/
 
 # SQLite Database
 *.db

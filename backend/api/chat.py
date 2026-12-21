@@ -32,6 +32,8 @@ class ChatRequest(BaseModel):
     escalation_description: str | None = None
     escalation_priority: str | None = None
     escalation_confirmed: bool = False
+    escalation_cancelled: bool = False
+    escalation_id: int | None = None
 
 class ChatResponse(BaseModel):
     session_id: str
@@ -50,6 +52,11 @@ def chat(request: ChatRequest):
         session_id = request.session_id or str(uuid4())
 
         previous_state = chat_sessions.get(session_id,{})
+        if request.ticket_confirmed and not previous_state.get("ticket_pending"):
+            raise HTTPException(
+                status_code=409,
+                detail="There is no pending ticket confirmation for this conversation."
+            )
 
         request_data = request.model_dump(
             exclude={
@@ -104,6 +111,68 @@ def chat(request: ChatRequest):
         input_state["ticket_cancelled"] = request.ticket_cancelled
         input_state["escalation_confirmed"] = request.escalation_confirmed
 
+        previous_answer = previous_state.get("answer", "")
+        escalation_already_created = (
+            previous_state.get("escalation_result") is not None
+            and previous_state.get("escalation_pending") is False
+            and "escalation request has been submitted successfully"
+            in previous_answer.lower()
+        )
+
+        if request.escalation_confirmed and escalation_already_created:
+
+            answer = (
+                "Your previous escalation request has already been submitted successfully. "
+                f"Escalation ID: {previous_state.get('escalation_id')}. "
+                "No duplicate escalation has been created."
+            )
+
+            chat_sessions[session_id] = {
+                **previous_state,
+                "answer": answer
+            }
+
+            return ChatResponse(
+                session_id=session_id,
+                intent="escalation",
+                answer=answer,
+                sources=[],
+                escalation_result=previous_state.get("escalation_result")
+            )
+
+        is_repeated_confirmation = bool(
+            re.search(
+                r"\b(yes|yeah|yep|sure|confirm|confirmed|proceed|create it|go ahead|please do)\b",
+                request.question.lower()
+            )
+        )
+
+        ticket_already_created = (
+            previous_state.get("ticket_result") is not None
+            and previous_state.get("ticket_pending") is False
+            and "ticket has been created successfully" in previous_answer.lower()
+        )
+
+        if is_repeated_confirmation and ticket_already_created:
+
+            answer = (
+                "Your previous support ticket has already been created successfully. "
+                f"Ticket ID: {previous_state.get('ticket_id')}. "
+                "No duplicate ticket has been created."
+            )
+
+            chat_sessions[session_id] = {
+                **previous_state,
+                "answer": answer
+            }
+
+            return ChatResponse(
+                session_id=session_id,
+                intent="ticket_create",
+                answer=answer,
+                sources=[],
+                ticket_result=previous_state.get("ticket_result")
+            )
         result = support_graph.invoke(input_state)
 
         chat_sessions[session_id] = result
@@ -118,6 +187,10 @@ def chat(request: ChatRequest):
             ticket_result=result.get("ticket_result"),
             escalation_result=result.get("escalation_result")
         )
+
+    except HTTPException:
+        raise
+
 
     except ValueError as exc:
         raise HTTPException(

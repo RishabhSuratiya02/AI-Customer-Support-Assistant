@@ -43,6 +43,13 @@ def intent_node(state: SupportState):
         return {
             "intent": "escalation"
         }
+    if (
+    state.get("escalation_pending") is True
+    and state.get("escalation_confirmed") is not True
+    ):
+        return {
+            "intent": "escalation"
+        }   
 
     if (
         state.get("ticket_pending") is True
@@ -50,6 +57,13 @@ def intent_node(state: SupportState):
     ):
         return {
             "intent": "ticket_create"
+        }
+    if (
+        state.get("escalation_cancelled") is True
+        and state.get("escalation_pending") is True
+    ):
+        return {
+            "intent": "escalation"
         }
 
     intent = classify_intent(state["question"])
@@ -262,15 +276,20 @@ def ticket_create_node(state: SupportState):
     )
 
     return {
-        "ticket_pending": False,
-        "ticket_confirmed": False,
-        "ticket_id": ticket["ticket_id"],
-        "ticket_result": result,
-        "ticket_subject": subject,
-        "ticket_description": description,
-        "customer_email": customer_email,
-        "answer": answer
-    }
+    "ticket_pending": False,
+    "ticket_confirmed": False,
+    "ticket_cancelled": False,
+
+    "ticket_id": ticket["ticket_id"],
+    "ticket_result": result,
+
+    "ticket_subject": None,
+    "ticket_description": None,
+    "ticket_priority": None,
+
+    "customer_email": customer_email,
+    "answer": answer
+}
 
 
 def ticket_status_node(state: SupportState):
@@ -365,20 +384,44 @@ def escalation_node(state: SupportState):
             )
         }
 
-    # get details 
+
+    # Get escalation details
 
     reason = state.get("escalation_reason")
     description = state.get("escalation_description")
     priority = state.get("escalation_priority", "medium")
 
-    if not description:
+    escalation_pending = state.get("escalation_pending", False)
+    escalation_cancelled = state.get("escalation_cancelled", False)
+
+    if escalation_cancelled and escalation_pending:
         return {
-            "customer_email": customer_email,
+            "escalation_pending": False,
+            "escalation_confirmed": False,
+            "escalation_cancelled": False,
+            "escalation_reason": None,
+            "escalation_description": None,
+            "escalation_priority": None,
             "answer": (
-                "Please describe the issue you are facing "
-                "so I can prepare an escalation request."
+                "Your escalation request has been cancelled. "
+                "No escalation has been created."
             )
         }
+
+    if not description:
+
+        if escalation_pending:
+            description = question
+
+        else:
+            return {
+                "customer_email": customer_email,
+                "escalation_pending": True,
+                "answer": (
+                    "Please describe the issue you are facing "
+                    "so I can prepare an escalation request."
+                )
+            }
 
     if not reason:
         reason = "Customer requested human support"
@@ -388,6 +431,7 @@ def escalation_node(state: SupportState):
     if not escalation_confirmed:
         return {
             "customer_email": customer_email,
+            "escalation_pending": True,
             "escalation_reason": reason,
             "escalation_description": description,
             "escalation_priority": priority,
@@ -431,6 +475,8 @@ def escalation_node(state: SupportState):
         "escalation_reason": reason,
         "escalation_description": description,
         "escalation_priority": priority,
+        "escalation_pending": False,
+        "escalation_confirmed": False,
         "answer": answer
     }
 
