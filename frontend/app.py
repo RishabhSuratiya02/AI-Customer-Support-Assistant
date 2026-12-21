@@ -1,3 +1,4 @@
+import os
 import re
 import uuid
 
@@ -17,7 +18,13 @@ st.set_page_config(
 # -------------------------------
 # Backend Configuration
 # -------------------------------
-API_URL = "http://127.0.0.1:8000/chat/"
+API_URL = os.getenv("API_URL")
+
+if not API_URL:
+    try:
+        API_URL = st.secrets["API_URL"]
+    except (KeyError, FileNotFoundError):
+        API_URL = "http://127.0.0.1:8000/chat/"
 
 SUGGESTIONS = [
     ("📦", "Where is my order?"),
@@ -25,7 +32,6 @@ SUGGESTIONS = [
     ("🛡️", "What does the warranty cover?"),
     ("🎧", "Help me choose headphones"),
 ]
-
 # -------------------------------
 # Themes
 # -------------------------------
